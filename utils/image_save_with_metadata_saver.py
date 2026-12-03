@@ -24,6 +24,7 @@ def save_image(
     prompt: dict[str, Any] | None,
     extra_pnginfo: dict[str, Any] | None,
     embed_workflow: bool,
+    wildcarded_prompt: dict[str, str] | None = None,
 ) -> None:
     if extension == "png":
         metadata = PngInfo()
@@ -33,9 +34,13 @@ def save_image(
         if embed_workflow:
             if extra_pnginfo is not None:
                 for k, v in extra_pnginfo.items():
+                    if k == "prompt_wildcarded" and wildcarded_prompt:
+                        continue
                     metadata.add_text(k, json.dumps(v, separators=(",", ":")))
             if prompt is not None:
                 metadata.add_text("prompt", json.dumps(prompt, separators=(",", ":")))
+        if wildcarded_prompt:
+            metadata.add_text("prompt_wildcarded", json.dumps(wildcarded_prompt, separators=(",", ":")))
 
         image.save(filepath, pnginfo=metadata, optimize=optimize_png)
     else:

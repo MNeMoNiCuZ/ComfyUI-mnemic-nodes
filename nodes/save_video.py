@@ -7,6 +7,7 @@ from comfy_extras.nodes_video import SaveVideo as NativeSaveVideo
 from comfy_api.latest import Input, Types, io, ui
 
 from ..utils.date_templates import resolve_filename_template
+from ..utils.generation_metadata import SaveGraph
 
 DEFAULT_FILENAME_PREFIX = "%Y-%m-%d/%Y-%m-%d - %H.%M.%S"
 
@@ -21,9 +22,9 @@ class SaveVideo(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="MNeMiC_SaveVideo",
-            display_name="💾 Save Video (MNeMiC)",
+            display_name="Save Video with Metadata",
             category="⚡ MNeMiC Nodes",
-            description="Saves a video to the output folder like the native Save Video, with date codes in the file name and the final prompt text stored in the file.",
+            description="Saves a video with date codes in the file name, original and final prompts, and generation settings.",
             search_aliases=["save video", "export video", "video combine"],
             inputs=[
                 io.Video.Input("video", tooltip="The video to save."),
@@ -33,26 +34,16 @@ class SaveVideo(io.ComfyNode):
                     tooltip="Path and name inside the output folder. Accepts strftime codes like %Y-%m-%d and %H.%M.%S, %date:yyyy-MM-dd% and %Node.widget% values. A / makes subfolders. The default for new nodes is set in Settings.",
                 ),
                 _native_format_input(),
-                io.String.Input(
-                    "positive_prompt",
-                    force_input=True,
-                    optional=True,
-                    tooltip="Final positive prompt text, for example a wildcard processor or LLM output. Stored in the file's final_prompt tag.",
-                ),
-                io.String.Input(
-                    "negative_prompt",
-                    force_input=True,
-                    optional=True,
-                    tooltip="Final negative prompt text. Stored in the file's final_prompt tag.",
-                ),
             ],
-            hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo],
+            hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo, io.Hidden.unique_id, io.Hidden.dynprompt],
             is_output_node=True,
             outputs=[io.Video.Output("video", tooltip="The input video, unchanged.")],
         )
 
     @classmethod
-    def execute(cls, video: Input.Video, filename_prefix: str, format: io.DynamicCombo.Type, positive_prompt: str | None = None, negative_prompt: str | None = None) -> io.NodeOutput:
+    def execute(
+        cls, video: Input.Video, filename_prefix: str, format: io.DynamicCombo.Type, **legacy_inputs,
+    ) -> io.NodeOutput:
         format_name = format["format"]
         codec = format.get("codec") or {"codec": "prores" if format_name == "mov" else "auto"}
         codec_name = codec["codec"]
@@ -73,13 +64,24 @@ class SaveVideo(io.ComfyNode):
                 metadata.update(cls.hidden.extra_pnginfo)
             if cls.hidden.prompt is not None:
                 metadata["prompt"] = cls.hidden.prompt
-            final_prompt = {}
-            if positive_prompt is not None:
-                final_prompt["positive"] = positive_prompt
-            if negative_prompt is not None:
-                final_prompt["negative"] = negative_prompt
+            graph = SaveGraph(cls.hidden)
+            final_prompt, wildcarded_prompt = graph.prompts("video")
+            # Older workflows can still submit links for the removed prompt sockets.
+            for role in ("positive", "negative"):
+                if role in final_prompt:
+                    continue
+                key = f"{role}_prompt"
+                text = legacy_inputs.get(key, graph.value(graph.save_id, key))
+                if isinstance(text, str):
+                    final_prompt[role] = text
+                    if (source := graph.wildcard_source(graph.link(graph.save_id, key))) is not None:
+                        wildcarded_prompt[role] = source
             if final_prompt:
                 metadata["final_prompt"] = final_prompt
+            if wildcarded_prompt:
+                metadata["prompt_wildcarded"] = wildcarded_prompt
+            if stages := graph.generation():
+                metadata["generation_settings"] = {"stages": stages}
             metadata = metadata or None
         file = f"{filename}_{counter:05}_.{Types.VideoContainer.get_extension(format_name)}"
         video.save_to(

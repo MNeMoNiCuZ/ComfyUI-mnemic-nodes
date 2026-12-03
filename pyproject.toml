@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-mnemic-nodes"
-description = "Completed the README node catalog. Updated Image Compare, Wildcard Processor and text-image pair guides."
-version = "3.3.7"
+description = "Added the Save Video with Metadata node. Save Image with Metadata now saves both resolved and unresolved prompts. Fixed a bug where Load Images From Path still treated a folder as empty after you added images to it. Fixed uploads that used a preview link as the filename."
+version = "3.3.8"
 license = { file = "LICENSE" }
 dependencies = ["configparser", "groq", "transformers", "torch", "tiktoken", "imageio", "tqdm", "piexif", "requests", "colorama", "opencv-python", "python-dotenv"]
 

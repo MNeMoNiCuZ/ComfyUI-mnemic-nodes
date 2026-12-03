@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 
 from comfy_api.latest import io
+from comfy_execution.graph_utils import ExecutionBlocker
 
 
 MAX_PATH_OUTPUTS = 32
@@ -258,6 +259,22 @@ class LoadImagesFromPath(io.ComfyNode):
         )
 
     @classmethod
+    def fingerprint_inputs(cls, input_path=None, seed=None, include_subfolders=False, **kwargs):
+        # ComfyUI provides only literals when checking the cache. Linked values
+        # need a fresh scan once they have resolved.
+        if input_path is None or seed is None or include_subfolders is None:
+            return float("nan")
+        try:
+            files = _find_images(input_path, include_subfolders)
+            if not files:
+                return 0
+            selected = files[seed % len(files)]
+            stat = os.stat(selected)
+        except OSError:
+            return float("nan")
+        return len(files), selected, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino
+
+    @classmethod
     def execute(cls, seed: int, input_path: str, path_format: str = "full file path", extra_path_formats: str = "[]", include_subfolders: bool = False) -> io.NodeOutput:
         try:
             extra_formats = json.loads(extra_path_formats)
@@ -274,7 +291,8 @@ class LoadImagesFromPath(io.ComfyNode):
         files_found = _find_images(input_path, include_subfolders)
 
         if not files_found:
-            return _node_output(None, None, [], 0, 0)
+            unavailable = ExecutionBlocker(f"No supported images found at '{input_path}'.")
+            return _node_output(unavailable, unavailable, [], 0, 0)
 
         total_count = len(files_found)
         current_index = seed % total_count
@@ -295,8 +313,7 @@ class LoadImagesFromPath(io.ComfyNode):
                 else:
                     mask_tensor = torch.zeros((1, image_tensor.shape[1], image_tensor.shape[2]), dtype=torch.float32)
 
-        except Exception as e:
-            print(f"Error loading image {image_path}: {e}")
-            return _node_output(None, None, [], current_index, total_count)
+        except (OSError, ValueError) as error:
+            raise ValueError(f"Could not read image '{image_path}': {error}") from error
 
         return _node_output(image_tensor, mask_tensor, path_outputs, current_index, total_count)

@@ -7,7 +7,9 @@ import hashlib
 import colorama
 
 from comfy_api.latest import io
+from comfy_execution.utils import get_executing_context
 
+from ..utils.generation_metadata import record_resource
 from ..utils.model_cache import load_cached
 from ..utils.settings_utils import is_load_random_checkpoint_console_log_enabled
 
@@ -214,5 +216,7 @@ class LoadRandomCheckpoint(io.ComfyNode):
 
         if console_log:
             print(FOOTER)
+        if context := get_executing_context():
+            record_resource(context.node_id, "checkpoint", path)
         return io.NodeOutput(model, clip, vae, path)
 

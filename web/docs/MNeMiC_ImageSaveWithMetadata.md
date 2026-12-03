@@ -54,6 +54,8 @@ the negative is left empty. Per-image prompts published by
 🔀 Batch Wildcard Upscale Sampler are picked up automatically when that node is
 in the graph.
 
+PNG files also store the original prompt in `prompt_wildcarded` when the sampler's text comes from a MNeMiC Wildcard Processor.
+
 ## Notes
 
 Detection depends on reading the graph, so unusual sampler setups can come out

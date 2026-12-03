@@ -150,9 +150,9 @@ Loads an image and stores it in ComfyUI /temp-folder instead of the /input folde
 
 Loads a video and stores it in ComfyUI /temp-folder instead of the /input folder.
 
-## 💾 [Save Video (MNeMiC)](./README/save_video.md)
+## [Save Video with Metadata](./README/save_video.md)
 
-Saves a video like the native Save Video, with date codes in the file name and the final positive and negative prompt stored in the file.
+Saves a video with date codes in the file name, original and final prompts, and generation settings for each sampling stage.
 
 ## 🎨 [Colorful Starting Image](./README/colorful_starting_image.md)
 

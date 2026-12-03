@@ -7,6 +7,7 @@ from comfy_api.latest import io
 from comfy_execution.utils import get_executing_context
 
 from ..utils.file_utils import find_best_match
+from ..utils.generation_metadata import TAG_LORA_ATTACHMENT, record_resource
 from ..utils.settings_utils import is_lora_console_log_enabled, is_lora_fuzzy_search_enabled, get_lora_max_logged_candidates, is_lora_unloaded_keys_hidden
 
 # Import ComfyUI files
@@ -432,6 +433,7 @@ class LoraTagLoader(io.ComfyNode):
 
         model_lora = MODEL
         clip_lora = CLIP
+        applied_loras = []
 
         lora_files = folder_paths.get_filename_list("loras")
         for f in founds:
@@ -449,9 +451,24 @@ class LoraTagLoader(io.ComfyNode):
             finally:
                 if key_filter:
                     logging.getLogger().removeFilter(key_filter)
+            applied = {"name": lora_name, "model_strength": wModel}
+            if clip_lora is not None:
+                applied["clip_strength"] = wClip
+            if scheduled:
+                applied["step_ranges"] = ranges
+            if time_options is not None:
+                applied["time"] = time_options
+            applied_loras.append(applied)
             if key_filter and key_filter.count:
                 print(f"LoraTagLoader: {lora_name}: {key_filter.count} LoRA keys not loaded (warnings hidden in settings).")
 
         # Remove the LoRA tags from the text
         plain_prompt = re.sub(TAG_PATTERN, "", STRING)
+        if context := get_executing_context():
+            record_resource(context.node_id, "loras", applied_loras)
+            patchers = ((MODEL, model_lora), (getattr(CLIP, "patcher", None), getattr(clip_lora, "patcher", None)))
+            for before, after in patchers:
+                if applied_loras and after is not before and hasattr(after, "set_attachments"):
+                    previous = after.get_attachment(TAG_LORA_ATTACHMENT) or {}
+                    after.set_attachments(TAG_LORA_ATTACHMENT, {**previous, context.node_id: applied_loras})
         return io.NodeOutput(model_lora, clip_lora, plain_prompt)

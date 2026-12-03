@@ -13,9 +13,11 @@ import folder_paths
 import numpy as np
 from PIL import Image
 
+from comfy.cli_args import args
 from comfy_api.latest import io
 
 from ..utils.date_templates import resolve_date_template as _resolve_strftime
+from ..utils.generation_metadata import SaveGraph
 from ..utils.image_save_with_metadata_civitai import (
     civitai_lora_key_name,
     get_civitai_sampler_name,
@@ -351,7 +353,7 @@ class ImageSaveWithMetadata(io.ComfyNode):
                 io.String.Input("positive_override", optional=True, default="", multiline=True, force_input=True, tooltip="Override the auto-detected positive prompt. Accepts a single string (applied to every image) or a list of prompts (one per image, looping if the count differs from the number of images)."),
             ],
             outputs=[],
-            hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo],
+            hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo, io.Hidden.unique_id, io.Hidden.dynprompt],
             is_output_node=True,
         )
 
@@ -366,6 +368,7 @@ class ImageSaveWithMetadata(io.ComfyNode):
         embed_workflow=True,
         strip_lora_prompt=False,
         positive_override="",
+        **_legacy_inputs,
     ) -> io.NodeOutput:
         prompt = cls.hidden.prompt
         extra_pnginfo = cls.hidden.extra_pnginfo
@@ -383,9 +386,11 @@ class ImageSaveWithMetadata(io.ComfyNode):
             override_text = str(positive_override)
 
         wf = _extract_from_workflow(prompt or {})
+        graph = SaveGraph(cls.hidden)
+        detected_prompts, wildcarded_prompt = graph.prompts("images")
         runtime = capture_runtime_prompt_and_loras()
-        runtime_positive = (runtime or {}).get("positive", "")
-        runtime_negative = (runtime or {}).get("negative", "")
+        runtime_positive = detected_prompts.get("positive", (runtime or {}).get("positive", ""))
+        runtime_negative = detected_prompts.get("negative", (runtime or {}).get("negative", ""))
         runtime_loras = (runtime or {}).get("loras", [])
 
         num_images = len(images)
@@ -469,6 +474,14 @@ class ImageSaveWithMetadata(io.ComfyNode):
         os.makedirs(full_output_path, exist_ok=True)
 
         ext = "jpg" if file_format == "jpeg" else file_format
+        if ext != "png" or args.disable_metadata:
+            wildcarded_prompt = None
+        elif override_list or override_text.strip():
+            source = graph.wildcard_source(graph.link(graph.save_id, "positive_override"))
+            if source is not None:
+                wildcarded_prompt["positive"] = source
+            elif override_list or detected_prompts.get("positive") != override_text:
+                wildcarded_prompt.pop("positive", None)
         results = []
         for idx, image in enumerate(images):
             i = 255.0 * image.cpu().numpy()
@@ -497,6 +510,7 @@ class ImageSaveWithMetadata(io.ComfyNode):
                 prompt if embed_workflow else None,
                 extra_pnginfo if embed_workflow else None,
                 embed_workflow,
+                wildcarded_prompt,
             )
 
             subfolder = os.path.normpath(resolved_folder) if resolved_folder else ""
