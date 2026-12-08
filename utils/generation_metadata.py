@@ -14,9 +14,11 @@ WILDCARD_PROCESSORS = {
     "MNeMiC_WildcardProcessor", "MNeMiC_WildcardProcessorAdvanced",
     "📝 Wildcard Processor", "📝 Wildcard Processor Advanced",
 }
-TAG_LOADERS = {"MNeMiC_LoraTagLoader", "🏷️ LoRA Loader Prompt Tags"}
+STRING_CONCATS = {"MNeMiC_StringConcat", "🔗 String Concat / Append"}
+TAG_LOADERS ={"MNeMiC_LoraTagLoader", "🏷️ LoRA Loader Prompt Tags"}
 BATCH_SAMPLERS = {"MNeMiC_BatchWildcardSampler", "🔀 Batch Wildcard Upscale Sampler"}
-RANDOM_CHECKPOINT = "MNeMiC_LoadRandomCheckpoint"
+ZEROED_CONDITIONING = {"ConditioningZeroOut"}
+RANDOM_CHECKPOINT ="MNeMiC_LoadRandomCheckpoint"
 TAG_LORA_ATTACHMENT = "mnemic.applied_lora_tags"
 MODEL_INPUTS = ("model", "MODEL", "model1", "model2", "model_a", "model_b")
 CLIP_INPUTS = ("clip", "CLIP", "clip1", "clip2")
@@ -185,9 +187,22 @@ class SaveGraph:
             "text_l", "STRING", "string", "value", "input", "source",
             "a", "b", "input1", "input2", "input3", "text_a", "text_b",
         )
-        for node_id, slot in self.walk([start], text_fields, WILDCARD_PROCESSORS | BATCH_SAMPLERS):
+        for node_id, slot in self.walk([start], text_fields, WILDCARD_PROCESSORS | BATCH_SAMPLERS | STRING_CONCATS):
             kind = self.kind(node_id)
-            if kind in WILDCARD_PROCESSORS and slot == 0:
+            if kind in STRING_CONCATS:
+                parts, wildcarded = [], False
+                inputs = self.inputs(node_id)
+                for key in sorted((key for key in inputs if key.startswith("string_")), key=lambda key: int(key[7:])):
+                    text = self.value(node_id, key)
+                    if not isinstance(text, str) or not text:
+                        continue
+                    source = self.wildcard_source(self.link(node_id, key))
+                    wildcarded |= source is not None
+                    parts.append(text if source is None else source)
+                if wildcarded:
+                    delimiter = self.value(node_id, "delimiter")
+                    originals.append((delimiter if isinstance(delimiter, str) else "").join(parts))
+            elif kind in WILDCARD_PROCESSORS and slot == 0:
                 text = self.value(node_id, "wildcard_string")
                 if isinstance(text, str):
                     originals.append(text)
@@ -199,14 +214,20 @@ class SaveGraph:
         return unique[0] if len(unique) == 1 else None
 
     def encoder_prompt(self, start):
-        for node_id, slot in self.walk([start]):
-            node = self.node(node_id)
-            if not is_text_encoder(node) and not ("positive_prompt" in self.inputs(node_id) and "negative_prompt" in self.inputs(node_id)):
+        # Text encoders, and model nodes that encode their own prompt text with a CLIP input.
+        for node_id, slot in self.walk([start], stop_types=ZEROED_CONDITIONING):
+            inputs = self.inputs(node_id)
+            named_encoder = is_text_encoder(self.node(node_id))
+            if not named_encoder and not any(key in inputs for key in CLIP_INPUTS) and not (
+                "positive_prompt" in inputs and "negative_prompt" in inputs
+            ):
                 continue
-            if slot == 1 and "negative_prompt" in self.inputs(node_id):
-                keys = ("negative_prompt",)
+            if slot == 1 and ("negative_prompt" in inputs or "negative" in inputs):
+                keys = ("negative_prompt", "negative")
+            elif slot == 0 or named_encoder:
+                keys = TEXT_KEYS + ("positive_prompt", "positive")
             else:
-                keys = TEXT_KEYS + ("positive_prompt",)
+                continue
             for key in keys:
                 text = self.value(node_id, key)
                 if isinstance(text, str):
