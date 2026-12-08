@@ -46,6 +46,8 @@ def _walk_to_encoder(start_link, prompt: dict):
         node = prompt.get(nid, {})
         if is_text_encoder(node):
             return node, link[1]
+        if node.get("class_type") == "ConditioningZeroOut":
+            continue
         for v in node.get("inputs", {}).values():
             if isinstance(v, list) and len(v) == 2:
                 q.append(v)

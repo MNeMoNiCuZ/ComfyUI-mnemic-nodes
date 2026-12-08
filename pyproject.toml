@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-mnemic-nodes"
-description = "Fixed videos saved with Save Video with Metadata having no final prompt when the prompt text goes straight into a video model node that encodes it itself, such as MiniMax H3 Image To Video. Both save nodes now save the unresolved wildcard prompt when wildcard prompts are joined with String Concat. Save Video with Metadata no longer saves the positive prompt as the negative when the negative is a zeroed-out copy of the positive."
-version = "3.3.9"
+description = "Fixed Save Image with Metadata saving the positive prompt as the negative prompt when the negative is a zeroed-out copy of the positive. The negative prompt is now left empty in that case."
+version = "3.3.10"
 license = { file = "LICENSE" }
 dependencies = ["configparser", "groq", "transformers", "torch", "tiktoken", "imageio", "tqdm", "piexif", "requests", "colorama", "opencv-python", "python-dotenv"]
 
