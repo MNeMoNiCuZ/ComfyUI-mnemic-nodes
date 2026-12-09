@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-mnemic-nodes"
-description = "Fixed Save Image with Metadata saving the positive prompt as the negative prompt when the negative is a zeroed-out copy of the positive. The negative prompt is now left empty in that case."
-version = "3.3.10"
+description = "Added the missing save emoji to the Save Video with Metadata node name and matching help title."
+version = "3.3.11"
 license = { file = "LICENSE" }
 dependencies = ["configparser", "groq", "transformers", "torch", "tiktoken", "imageio", "tqdm", "piexif", "requests", "colorama", "opencv-python", "python-dotenv"]
 

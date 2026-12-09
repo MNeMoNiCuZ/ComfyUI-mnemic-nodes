@@ -22,7 +22,7 @@ class SaveVideo(io.ComfyNode):
     def define_schema(cls) -> io.Schema:
         return io.Schema(
             node_id="MNeMiC_SaveVideo",
-            display_name="Save Video with Metadata",
+            display_name="💾 Save Video with Metadata",
             category="⚡ MNeMiC Nodes",
             description="Saves a video with date codes in the file name, original and final prompts, and generation settings.",
             search_aliases=["save video", "export video", "video combine"],

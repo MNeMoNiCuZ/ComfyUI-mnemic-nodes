@@ -1,4 +1,4 @@
-# Save Video with Metadata
+# 💾 Save Video with Metadata
 
 Saves a video with date codes in the file name, original and final prompts, and generation settings for each sampling stage.
 
