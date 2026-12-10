@@ -60,8 +60,8 @@ def z_image_to_diffusers(mmdit_config, output_prefix=""):
 _LORA_CACHE = {}
 _LORA_CACHE_PROMPT = None
 
-# Regular expression pattern to match tags enclosed in angle brackets
-TAG_PATTERN = r"\<[0-9a-zA-Z:=,\_\-\.\s/()\\]+\>"
+# LoRA names can contain Unicode and punctuation. Preserve matching for other tags.
+TAG_PATTERN = r"<(?:lora:[^<>\r\n]+|[0-9a-zA-Z:=,\_\-\.\s/()\\]+)>"
 
 
 def _parse_schedule(parts, name):
@@ -292,17 +292,24 @@ def parse_lora_tag(tag_text, has_clip, lora_files, console_log):
     ranges, scheduled, time_options). Returns None for non-LoRA tags, disabled
     tags, and tags that match no LoRA file.
     """
-    tag = tag_text[1:-1]
-    pak = tag.split(":")
-    type = pak[0]
+    type, _, payload = tag_text[1:-1].partition(":")
     if type != 'lora':
         return None
 
-    # Parse the tag components
-    if len(pak) <= 1 or not pak[1]:
+    if payload.startswith('"'):
+        name, closing_quote, tail = payload[1:].partition('"')
+        if not closing_quote:
+            raise ValueError(f"LoRA tag {tag_text!r}: missing the closing double quote around the filename.")
+        if not name:
+            raise ValueError(f"LoRA tag {tag_text!r}: the quoted filename is empty.")
+        if tail and not tail.startswith(":"):
+            raise ValueError(f"LoRA tag {tag_text!r}: expected a colon or the end of the tag after the quoted filename.")
+        separator, suffix = tail[:1], tail[1:]
+    else:
+        name, separator, suffix = payload.partition(":")
+    if not name:
         return None
-    name = pak[1]
-    parts = pak[2:]
+    parts = suffix.split(":") if separator else []
     time_options = None
     if any(part.split("=", 1)[0].strip() in ("time", "fps", "blend") for part in parts):
         # No temporal imports, wrappers, masks, or extra predictions for
@@ -310,7 +317,7 @@ def parse_lora_tag(tag_text, has_clip, lora_files, console_log):
         from ..utils.lora_time import parse_time_options
         parts, time_options = parse_time_options(parts, name)
     weights, ranges, scheduled = _parse_schedule(parts, name)
-    pak = pak[:2] + weights
+    pak = [type, name, *weights]
 
     # Parse weights
     wModel = 1.0

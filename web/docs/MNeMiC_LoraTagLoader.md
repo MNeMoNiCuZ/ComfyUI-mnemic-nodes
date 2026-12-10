@@ -27,6 +27,7 @@ by badjeff, with a different file-matching system.
 <lora:name>              strength 1.0 for both model and CLIP
 <lora:name:0.8>          strength 0.8 for both
 <lora:name:0.8:0.5>      model 0.8, CLIP 0.5
+<lora:"folder/style: variant":0.8:0.5>  filename with a colon, model 0.8, CLIP 0.5
 <lora:name:start=14>     default strengths, model active from step 14 onward
 <lora:name:0.8:end=20>   model active during steps 1–20
 <lora:name:0.8:start=14:end=20>  model active during steps 14–20
@@ -38,6 +39,8 @@ by badjeff, with a different file-matching system.
 <lora:name:0.8:time=0-2:fps=24>  explicitly use a 24 fps video timeline
 <lora:name:time=0-10:blend=0.5-2>  ramp the model weight from 0.5 to 2 over 10 seconds
 ```
+
+Put double quotes around a name that contains a colon. Put strengths and options after the closing quote.
 
 The name does not have to be the full filename — it is matched against your
 LoRA files, preferring subfolder-aware substring hits and falling back to fuzzy
